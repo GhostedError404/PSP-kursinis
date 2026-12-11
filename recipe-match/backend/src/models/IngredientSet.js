@@ -8,7 +8,7 @@ export class IngredientSet {
   }
 
   static normalize(name) {
-    return String(name ?? '').trim().toLocaleLowerCase('lt');
+    return String(name ?? '').trim().toLocaleLowerCase('en');
   }
 
   get size() {

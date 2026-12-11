@@ -1,76 +1,102 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { RecipeApi } from './api/RecipeApi.js';
-import IngredientPicker from './components/IngredientPicker.jsx';
-import ResultList from './components/ResultList.jsx';
+import { clearSession, loadSession, saveSession } from './session.js';
+import LoginPage from './pages/LoginPage.jsx';
+import SearchPage from './pages/SearchPage.jsx';
+import RecipesPage from './pages/RecipesPage.jsx';
+import SettingsPage from './pages/SettingsPage.jsx';
+import CatalogPage from './pages/CatalogPage.jsx';
+
+const TABS = [
+  { id: 'search', label: 'Search' },
+  { id: 'recipes', label: 'Our recipes' },
+  { id: 'catalog', label: 'Catalogue' },
+  { id: 'settings', label: 'Settings' },
+];
+
+const ROLE_LABEL = { owner: 'owner', member: 'member' };
 
 export default function App() {
-  const api = useMemo(() => new RecipeApi(), []);
+  const [session, setSession] = useState(loadSession);
+  const [tab, setTab] = useState('search');
+  const [notice, setNotice] = useState(null);
+  const [browsingCatalog, setBrowsingCatalog] = useState(false);
 
-  const [ingredients, setIngredients] = useState([]);
-  const [selected, setSelected] = useState([]);
-  const [results, setResults] = useState(null);
-  const [warning, setWarning] = useState(null);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const logout = useCallback((message = null) => {
+    clearSession();
+    setSession(null);
+    setNotice(message);
+    setTab('search');
+  }, []);
 
-  useEffect(() => {
-    api.getIngredients().then(setIngredients).catch((e) => setError(e.message));
-  }, [api]);
+  const api = useMemo(
+    () =>
+      session
+        ? new RecipeApi({ session, onUnauthorized: () => logout('Your session has expired – please log in again.') })
+        : null,
+    [session, logout]
+  );
 
-  const toggle = (name) => {
-    setError(null);
-    setSelected((prev) =>
-      prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]
+  const onLogin = (newSession) => {
+    saveSession(newSession);
+    setSession(newSession);
+    setNotice(null);
+  };
+
+  if (!session && browsingCatalog) {
+    return (
+      <main className="page">
+        <header className="topbar">
+          <h1>Recipes Match</h1>
+          <button type="button" className="link" onClick={() => setBrowsingCatalog(false)}>
+            Log in
+          </button>
+        </header>
+        <CatalogPage />
+      </main>
     );
-  };
+  }
 
-  const search = async () => {
-    setWarning(null);
-    if (selected.length === 0) {
-      setResults(null);
-      setError('Pasirinkite bent vieną ingredientą.');
-      return;
-    }
-    setError(null);
-    setLoading(true);
-    try {
-      const data = await api.recommend(selected);
-      setResults(data.results);
-      setWarning(data.warning);
-    } catch (e) {
-      setResults(null);
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  if (!session) {
+    return <LoginPage onLogin={onLogin} notice={notice} onBrowseCatalog={() => setBrowsingCatalog(true)} />;
+  }
+
+  const { user } = session;
+  const isOwner = user.role === 'owner';
 
   return (
     <main className="page">
-      <header>
-        <h1>Recipes Match</h1>
-        <p className="lead">Pažymėkite, ką turite namuose, ir pamatysite, ką galite gaminti.</p>
+      <header className="topbar">
+        <div>
+          <h1>Recipes Match</h1>
+          <p className="lead">
+            {user.household.name} · {user.displayName}{' '}
+            <span className={`role role-${user.role}`}>{ROLE_LABEL[user.role]}</span>
+          </p>
+        </div>
+        <button type="button" className="link" onClick={() => logout()}>
+          Log out
+        </button>
       </header>
 
-      <section aria-labelledby="have-title">
-        <h2 id="have-title">Ką turite namuose?</h2>
-        <IngredientPicker ingredients={ingredients} selected={selected} onToggle={toggle} />
-        <div className="actions">
-          <button type="button" className="primary" onClick={search} disabled={loading}>
-            {loading ? 'Ieškoma…' : 'Ieškoti receptų'}
+      <nav className="tabs" aria-label="Sections">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={tab === t.id ? 'tab tab-on' : 'tab'}
+            aria-current={tab === t.id ? 'page' : undefined}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
           </button>
-          <span className="count">Pasirinkta: {selected.length}</span>
-        </div>
-        {error && <p className="notice notice-error" role="alert">{error}</p>}
-      </section>
+        ))}
+      </nav>
 
-      {results && (
-        <section aria-labelledby="res-title">
-          <h2 id="res-title">Tinkami receptai</h2>
-          {warning && <p className="notice notice-warn" role="status">{warning}</p>}
-          <ResultList results={results} />
-        </section>
-      )}
+      {tab === 'search' && <SearchPage key={user.id} api={api} />}
+      {tab === 'recipes' && <RecipesPage key={user.id} api={api} isOwner={isOwner} />}
+      {tab === 'catalog' && <CatalogPage />}
+      {tab === 'settings' && <SettingsPage key={user.id} api={api} isOwner={isOwner} />}
     </main>
   );
 }

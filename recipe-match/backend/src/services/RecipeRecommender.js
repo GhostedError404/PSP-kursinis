@@ -1,56 +1,55 @@
 import { IngredientSet } from '../models/IngredientSet.js';
-import { ValidationError } from '../errors/ValidationError.js';
+import { RecipeMatch } from '../models/RecipeMatch.js';
+import { ValidationError } from '../errors/AppError.js';
 
 export class RecipeRecommender {
-  static MIN_SCORE = 0.5;
-  static LOW_MATCH_SCORE = 0.6;
+  static LOW_MATCH_PERCENT = 60;
 
-  #repository;
-  #calculator;
+  #recipes;
+  #settings;
+  #strategies;
 
-  constructor(repository, calculator) {
-    this.#repository = repository;
-    this.#calculator = calculator;
+  constructor(recipeRepository, settingsRepository, strategyRegistry) {
+    this.#recipes = recipeRepository;
+    this.#settings = settingsRepository;
+    this.#strategies = strategyRegistry;
   }
 
-  /**
-   * @param {string[]} rawIngredients naudotojo pasirinkti ingredientai
-   * @returns {Promise<{matches: RecipeMatch[], warning: string|null}>}
-   */
-  async recommend(rawIngredients) {
+  async recommend(householdId, rawIngredients) {
     const available = this.#parseInput(rawIngredients);
 
-    const candidates = await this.#repository.findCandidatesByIngredients(available);
+    const settings = await this.#settings.findByHousehold(householdId);
+    const strategy = this.#strategies.get(settings.scoringStrategy);
+
+    const candidates = await this.#recipes.findCandidatesByIngredients(
+      householdId,
+      available,
+      settings.includePublicRecipes
+    );
 
     const matches = candidates
-      .map((recipe) => this.#calculator.calculate(recipe, available))
-      .filter((m) => m.score >= RecipeRecommender.MIN_SCORE)
-      .sort(RecipeRecommender.#compare);
+      .map((recipe) => strategy.score(recipe, available))
+      .filter((m) => m.meetsThreshold(settings.minMatchPercent))
+      .sort(RecipeMatch.compare);
 
-    return { matches, warning: this.#buildWarning(matches) };
+    return { matches, warning: this.#buildWarning(matches), settings };
   }
 
   #parseInput(rawIngredients) {
     if (!Array.isArray(rawIngredients)) {
-      throw new ValidationError('Ingredientų sąrašas turi būti masyvas.');
+      throw new ValidationError('The ingredient list must be an array.');
     }
     const available = new IngredientSet(rawIngredients);
     if (available.isEmpty()) {
-      throw new ValidationError('Pasirinkite bent vieną ingredientą.');
+      throw new ValidationError('Select at least one ingredient.');
     }
     return available;
   }
 
   #buildWarning(matches) {
-    const hasLowMatch = matches.some((m) => m.score < RecipeRecommender.LOW_MATCH_SCORE);
+    const hasLowMatch = matches.some((m) => m.percent < RecipeRecommender.LOW_MATCH_PERCENT);
     return hasLowMatch
-      ? 'Dalis receptų turi mažą sutapimų kiekį, jiems teks pirkti papildomų ingredientų.'
+      ? 'Some recipes match only a few of your ingredients – you will need to buy extra ingredients for them.'
       : null;
-  }
-
-  static #compare(a, b) {
-    if (b.score !== a.score) return b.score - a.score;
-    if (a.missing.size !== b.missing.size) return a.missing.size - b.missing.size;
-    return a.recipe.name.localeCompare(b.recipe.name, 'lt');
   }
 }

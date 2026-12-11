@@ -1,0 +1,7 @@
+# Never upload secrets or local build output to Railway (`railway up`).
+.env
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/dist

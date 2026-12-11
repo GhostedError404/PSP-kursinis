@@ -1,17 +1,25 @@
 import 'dotenv/config';
+import { loadConfig, describeConfig } from './config/env.js';
 import { Database } from './config/Database.js';
-import { RecipeRepository } from './repositories/RecipeRepository.js';
-import { MatchCalculator } from './services/MatchCalculator.js';
-import { RecipeRecommender } from './services/RecipeRecommender.js';
-import { RecipeController } from './controllers/RecipeController.js';
+import { buildContainer, mysqlRepositories } from './container.js';
 import { createApp } from './app.js';
 
-const db = Database.fromEnv();
-const repository = new RecipeRepository(db);
-const recommender = new RecipeRecommender(repository, new MatchCalculator());
-const controller = new RecipeController(recommender, repository);
+const config = loadConfig();
+console.log('Configuration from environment variables:', describeConfig(config));
 
-const port = Number(process.env.PORT ?? 3001);
-createApp(controller).listen(port, () => {
-  console.log(`Recipes Match API veikia: http://localhost:${port}`);
+const db = new Database(config.db);
+const { controllers, tokenService } = buildContainer({
+  jwt: config.jwt,
+  repositories: mysqlRepositories(db),
 });
+
+const server = createApp({ controllers, tokenService, staticDir: config.staticDir }).listen(
+  config.port,
+  () => console.log(`Recipes Match API listening on http://localhost:${config.port}`)
+);
+
+const shutdown = () => {
+  server.close(() => db.close().finally(() => process.exit(0)));
+};
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

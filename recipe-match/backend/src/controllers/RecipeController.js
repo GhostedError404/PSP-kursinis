@@ -1,31 +1,39 @@
-import { ValidationError } from '../errors/ValidationError.js';
-
 export class RecipeController {
   #recommender;
-  #repository;
+  #recipes;
 
-  constructor(recommender, repository) {
+  constructor(recommender, recipeService) {
     this.#recommender = recommender;
-    this.#repository = repository;
+    this.#recipes = recipeService;
   }
 
-  listIngredients = async (_req, res, next) => {
-    try {
-      res.json({ ingredients: await this.#repository.findAllIngredientNames() });
-    } catch (err) {
-      next(err);
-    }
+  listIngredients = async (req, res) => {
+    res.json({ ingredients: await this.#recipes.listIngredients(req.auth.householdId) });
   };
 
-  recommend = async (req, res, next) => {
-    try {
-      const { matches, warning } = await this.#recommender.recommend(req.body?.ingredients);
-      res.json({ results: matches, warning });
-    } catch (err) {
-      if (err instanceof ValidationError) {
-        return res.status(400).json({ error: err.message });
-      }
-      next(err);
-    }
+  listRecipes = async (req, res) => {
+    res.json({ recipes: await this.#recipes.list(req.auth.householdId) });
+  };
+
+  getRecipe = async (req, res) => {
+    res.json({ recipe: await this.#recipes.get(req.auth.householdId, Number(req.params.recipeId)) });
+  };
+
+  createRecipe = async (req, res) => {
+    const recipe = await this.#recipes.create(req.auth.householdId, req.body);
+    res.status(201).json({ recipe });
+  };
+
+  deleteRecipe = async (req, res) => {
+    await this.#recipes.delete(req.auth.householdId, Number(req.params.recipeId));
+    res.status(204).end();
+  };
+
+  recommend = async (req, res) => {
+    const { matches, warning, settings } = await this.#recommender.recommend(
+      req.auth.householdId,
+      req.body?.ingredients
+    );
+    res.json({ results: matches, warning, settings });
   };
 }

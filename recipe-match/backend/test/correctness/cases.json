@@ -1,0 +1,186 @@
+{
+  "about": "Expected results calculated by hand. Catalogue = the Petraitis family recipes from database/seed.sql (public catalogue off, so results do not depend on the 790 imported recipes). Pantry staples: Oil, Salt. Ordering: score ↓, missing count ↑, name (en).",
+  "cases": [
+    {
+      "id": "K01",
+      "title": "Stage I quality scenario: 3 of 4 = 75 %, ranked above lower scores",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ratio", "includePublicRecipes": false },
+      "input": ["Chicken", "Rice", "Onion"],
+      "expected": [
+        { "name": "Chicken Stew", "percent": 75, "calc": "Ch,R,O / 4" },
+        { "name": "Chicken Salad", "percent": 50, "calc": "Ch,R / 4, 2 missing" },
+        { "name": "Chicken Pilaf", "percent": 50, "calc": "Ch,R,O / 6, 3 missing" }
+      ],
+      "warning": true
+    },
+    {
+      "id": "K02",
+      "title": "Stage I normal case: Mac and Cheese not shown",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ratio", "includePublicRecipes": false },
+      "input": ["Chicken", "Rice", "Carrots"],
+      "expected": [
+        { "name": "Chicken Stew", "percent": 75, "calc": "Ch,R,Ca / 4" },
+        { "name": "Chicken Salad", "percent": 50, "calc": "Ch,R / 4, 2 missing" },
+        { "name": "Chicken Pilaf", "percent": 50, "calc": "Ch,R,Ca / 6, 3 missing" }
+      ],
+      "warning": true
+    },
+    {
+      "id": "K03",
+      "title": "Equal score and missing count – ordered by name",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ratio", "includePublicRecipes": false },
+      "input": ["Chicken", "Rice"],
+      "expected": [
+        { "name": "Chicken Salad", "percent": 50, "calc": "2/4" },
+        { "name": "Chicken Stew", "percent": 50, "calc": "2/4" }
+      ],
+      "warning": true
+    },
+    {
+      "id": "K04",
+      "title": "Stage I input example \"chicken, potatoes, carrots\"",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ratio", "includePublicRecipes": false },
+      "input": ["Chicken", "Potatoes", "Carrots"],
+      "expected": [
+        { "name": "Roast Chicken", "percent": 60, "calc": "Ch,P,Ca / 5" },
+        { "name": "Beef Stew", "percent": 50, "calc": "P,Ca / 4" },
+        { "name": "Cabbage Stew", "percent": 50, "calc": "Ca,P / 4" },
+        { "name": "Chicken Stew", "percent": 50, "calc": "Ch,Ca / 4" }
+      ],
+      "warning": true
+    },
+    {
+      "id": "K05",
+      "title": "Same as K04, strategy ignore_staples",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ignore_staples", "includePublicRecipes": false },
+      "input": ["Chicken", "Potatoes", "Carrots"],
+      "expected": [
+        { "name": "Roast Chicken", "percent": 100, "calc": "3/3 (without Oil, Salt)" },
+        { "name": "Beef Stew", "percent": 50, "calc": "2/4" },
+        { "name": "Cabbage Stew", "percent": 50, "calc": "2/4" },
+        { "name": "Chicken Stew", "percent": 50, "calc": "2/4" }
+      ],
+      "warning": true
+    },
+    {
+      "id": "K06",
+      "title": "Thin Pancakes, ratio",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ratio", "includePublicRecipes": false },
+      "input": ["Flour", "Milk", "Eggs"],
+      "expected": [
+        { "name": "Thin Pancakes", "percent": 60, "calc": "3/5" },
+        { "name": "Cheese Omelette", "percent": 50, "calc": "E,M / 4" }
+      ],
+      "warning": true
+    },
+    {
+      "id": "K07",
+      "title": "Thin Pancakes, ignore_staples",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ignore_staples", "includePublicRecipes": false },
+      "input": ["Flour", "Milk", "Eggs"],
+      "expected": [
+        { "name": "Thin Pancakes", "percent": 100, "calc": "3/3" },
+        { "name": "Cheese Omelette", "percent": 66, "calc": "2/3 = 66.67 → 66" }
+      ],
+      "warning": false
+    },
+    {
+      "id": "K08",
+      "title": "Threshold 60 % includes exactly 60 %",
+      "settings": { "minMatchPercent": 60, "scoringStrategy": "ratio", "includePublicRecipes": false },
+      "input": ["Flour", "Milk", "Eggs"],
+      "expected": [{ "name": "Thin Pancakes", "percent": 60, "calc": "3/5 = 60 ≥ 60" }],
+      "warning": false
+    },
+    {
+      "id": "K09",
+      "title": "Threshold 61 % – nothing shown",
+      "settings": { "minMatchPercent": 61, "scoringStrategy": "ratio", "includePublicRecipes": false },
+      "input": ["Flour", "Milk", "Eggs"],
+      "expected": [],
+      "warning": false
+    },
+    {
+      "id": "K10",
+      "title": "Threshold 66 %: 2/3 (66.67 %) included",
+      "settings": { "minMatchPercent": 66, "scoringStrategy": "ignore_staples", "includePublicRecipes": false },
+      "input": ["Flour", "Milk", "Eggs"],
+      "expected": [
+        { "name": "Thin Pancakes", "percent": 100, "calc": "3/3" },
+        { "name": "Cheese Omelette", "percent": 66, "calc": "200 ≥ 66·3 = 198" }
+      ],
+      "warning": false
+    },
+    {
+      "id": "K11",
+      "title": "Threshold 67 %: 2/3 (66.67 %) excluded",
+      "settings": { "minMatchPercent": 67, "scoringStrategy": "ignore_staples", "includePublicRecipes": false },
+      "input": ["Flour", "Milk", "Eggs"],
+      "expected": [{ "name": "Thin Pancakes", "percent": 100, "calc": "Cheese Omelette: 200 < 67·3 = 201" }],
+      "warning": false
+    },
+    {
+      "id": "K12",
+      "title": "Case, whitespace and duplicates do not matter",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ratio", "includePublicRecipes": false },
+      "input": ["  pasta ", "CHEESE", "Cheese"],
+      "expected": [{ "name": "Mac and Cheese", "percent": 100, "calc": "2/2; Cheese Omelette 1/4 < 50" }],
+      "warning": false
+    },
+    {
+      "id": "K13",
+      "title": "An ingredient that is not in the catalogue",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ratio", "includePublicRecipes": false },
+      "input": ["Pineapple"],
+      "expected": [],
+      "warning": false
+    },
+    {
+      "id": "K14",
+      "title": "Many recipes: ordering by score, missing count and name",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ratio", "includePublicRecipes": false },
+      "input": ["Potatoes", "Beef", "Onion", "Sour Cream", "Carrots", "Tomatoes", "Garlic"],
+      "expected": [
+        { "name": "Beef Stew", "percent": 100, "calc": "4/4" },
+        { "name": "Tomato Soup", "percent": 100, "calc": "4/4" },
+        { "name": "Potato Dumplings", "percent": 80, "calc": "4/5" },
+        { "name": "Cabbage Stew", "percent": 75, "calc": "3/4" },
+        { "name": "Stuffed Peppers", "percent": 60, "calc": "B,O,T / 5" },
+        { "name": "Chicken Stew", "percent": 50, "calc": "Ca,O / 4, 2 missing" },
+        { "name": "Chicken Pilaf", "percent": 50, "calc": "Ca,O,G / 6, 3 missing" }
+      ],
+      "warning": true
+    },
+    {
+      "id": "K15",
+      "title": "Same as K14, ignore_staples",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ignore_staples", "includePublicRecipes": false },
+      "input": ["Potatoes", "Beef", "Onion", "Sour Cream", "Carrots", "Tomatoes", "Garlic"],
+      "expected": [
+        { "name": "Beef Stew", "percent": 100, "calc": "4/4" },
+        { "name": "Potato Dumplings", "percent": 100, "calc": "4/4 (without Salt)" },
+        { "name": "Tomato Soup", "percent": 100, "calc": "4/4" },
+        { "name": "Cabbage Stew", "percent": 75, "calc": "3/4" },
+        { "name": "Roast Chicken", "percent": 66, "calc": "P,Ca / 3" },
+        { "name": "Chicken Pilaf", "percent": 60, "calc": "3/5 (without Oil), 2 missing" },
+        { "name": "Stuffed Peppers", "percent": 60, "calc": "3/5, 2 missing" },
+        { "name": "Chicken Stew", "percent": 50, "calc": "2/4" }
+      ],
+      "warning": true
+    },
+    {
+      "id": "K16",
+      "title": "Stage I error scenario: empty list",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ratio", "includePublicRecipes": false },
+      "input": [],
+      "expectedError": 400
+    },
+    {
+      "id": "K17",
+      "title": "Whitespace only counts as an empty list",
+      "settings": { "minMatchPercent": 50, "scoringStrategy": "ratio", "includePublicRecipes": false },
+      "input": ["   ", ""],
+      "expectedError": 400
+    }
+  ]
+}
