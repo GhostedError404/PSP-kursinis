@@ -8,12 +8,19 @@ const config = loadConfig();
 console.log('Configuration from environment variables:', describeConfig(config));
 
 const db = new Database(config.db);
-const { controllers, tokenService } = buildContainer({
+const { controllers, tokenService, rateLimiter } = buildContainer({
   jwt: config.jwt,
   repositories: mysqlRepositories(db),
 });
 
-const server = createApp({ controllers, tokenService, staticDir: config.staticDir }).listen(
+const server = createApp({
+  controllers,
+  tokenService,
+  rateLimiter,
+  demoMode: config.demoMode,
+  trustProxy: config.trustProxy,
+  staticDir: config.staticDir,
+}).listen(
   config.port,
   () => console.log(`Recipes Match API listening on http://localhost:${config.port}`)
 );

@@ -16,6 +16,18 @@ export class RecipeApi {
     this.#onUnauthorized = onUnauthorized;
   }
 
+  static async getConfig(baseUrl = '/api') {
+    return RecipeApi.#send(`${baseUrl}/config`, {});
+  }
+
+  static async register(details, baseUrl = '/api') {
+    return RecipeApi.#send(`${baseUrl}/auth/register`, { method: 'POST', body: JSON.stringify(details) });
+  }
+
+  static async join(details, baseUrl = '/api') {
+    return RecipeApi.#send(`${baseUrl}/auth/join`, { method: 'POST', body: JSON.stringify(details) });
+  }
+
   static async login(email, password, baseUrl = '/api') {
     return RecipeApi.#send(`${baseUrl}/auth/login`, {
       method: 'POST',
@@ -71,6 +83,22 @@ export class RecipeApi {
 
   async deleteRecipe(id) {
     await this.#request(`${this.#household}/recipes/${id}`, { method: 'DELETE' });
+  }
+
+  async getMembers() {
+    return (await this.#request(`${this.#household}/members`)).members;
+  }
+
+  async getInvites() {
+    return (await this.#request(`${this.#household}/invites`)).invites;
+  }
+
+  async createInvite() {
+    return (await this.#request(`${this.#household}/invites`, { method: 'POST' })).invite;
+  }
+
+  async revokeInvite(code) {
+    await this.#request(`${this.#household}/invites/${encodeURIComponent(code)}`, { method: 'DELETE' });
   }
 
   async getSettings() {

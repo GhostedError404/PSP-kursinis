@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RecipeApi } from './api/RecipeApi.js';
 import { clearSession, loadSession, saveSession } from './session.js';
 import LoginPage from './pages/LoginPage.jsx';
@@ -6,11 +6,14 @@ import SearchPage from './pages/SearchPage.jsx';
 import RecipesPage from './pages/RecipesPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import CatalogPage from './pages/CatalogPage.jsx';
+import RegisterPage from './pages/RegisterPage.jsx';
+import HouseholdPage from './pages/HouseholdPage.jsx';
 
 const TABS = [
   { id: 'search', label: 'Search' },
   { id: 'recipes', label: 'Our recipes' },
   { id: 'catalog', label: 'Catalogue' },
+  { id: 'household', label: 'Household' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -21,6 +24,14 @@ export default function App() {
   const [tab, setTab] = useState('search');
   const [notice, setNotice] = useState(null);
   const [browsingCatalog, setBrowsingCatalog] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
+
+  useEffect(() => {
+    RecipeApi.getConfig()
+      .then((config) => setDemoMode(Boolean(config.demoMode)))
+      .catch(() => setDemoMode(false));
+  }, []);
 
   const logout = useCallback((message = null) => {
     clearSession();
@@ -41,6 +52,7 @@ export default function App() {
     saveSession(newSession);
     setSession(newSession);
     setNotice(null);
+    setRegistering(false);
   };
 
   if (!session && browsingCatalog) {
@@ -57,8 +69,20 @@ export default function App() {
     );
   }
 
+  if (!session && registering) {
+    return <RegisterPage onLogin={onLogin} onCancel={() => setRegistering(false)} />;
+  }
+
   if (!session) {
-    return <LoginPage onLogin={onLogin} notice={notice} onBrowseCatalog={() => setBrowsingCatalog(true)} />;
+    return (
+      <LoginPage
+        onLogin={onLogin}
+        notice={notice}
+        demoMode={demoMode}
+        onBrowseCatalog={() => setBrowsingCatalog(true)}
+        onRegister={() => setRegistering(true)}
+      />
+    );
   }
 
   const { user } = session;
@@ -96,6 +120,7 @@ export default function App() {
       {tab === 'search' && <SearchPage key={user.id} api={api} />}
       {tab === 'recipes' && <RecipesPage key={user.id} api={api} isOwner={isOwner} />}
       {tab === 'catalog' && <CatalogPage />}
+      {tab === 'household' && <HouseholdPage key={user.id} api={api} isOwner={isOwner} currentUserId={user.id} />}
       {tab === 'settings' && <SettingsPage key={user.id} api={api} isOwner={isOwner} />}
     </main>
   );

@@ -15,6 +15,13 @@ export class UserRepository {
     return rows[0] ? UserRepository.#toUser(rows[0]) : null;
   }
 
+  async findByHousehold(householdId) {
+    const rows = await this.#db.query(`${SELECT_USER} WHERE u.household_id = ? ORDER BY u.role DESC, u.display_name`, [
+      householdId,
+    ]);
+    return rows.map((r) => UserRepository.#toUser(r));
+  }
+
   async findById(id) {
     const rows = await this.#db.query(`${SELECT_USER} WHERE u.id = ?`, [id]);
     return rows[0] ? UserRepository.#toUser(rows[0]) : null;

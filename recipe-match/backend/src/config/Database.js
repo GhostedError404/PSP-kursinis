@@ -12,6 +12,7 @@ export class Database {
       database,
       ssl: ssl ? { rejectUnauthorized: false } : undefined,
       charset: 'utf8mb4',
+      timezone: 'Z',
       connectionLimit: 10,
     });
   }

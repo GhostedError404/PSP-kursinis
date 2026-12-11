@@ -1,5 +1,7 @@
 SET NAMES utf8mb4;
 
+DROP TABLE IF EXISTS household_invites;
+DROP TABLE IF EXISTS rate_limit_hits;
 DROP TABLE IF EXISTS recipe_ingredients;
 DROP TABLE IF EXISTS recipes;
 DROP TABLE IF EXISTS ingredients;

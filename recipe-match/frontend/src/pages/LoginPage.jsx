@@ -8,7 +8,7 @@ const DEMO_USERS = [
   { email: 'tomas@kazlauskai.test', who: 'Kazlauskas family · member' },
 ];
 
-export default function LoginPage({ onLogin, notice, onBrowseCatalog }) {
+export default function LoginPage({ onLogin, notice, onBrowseCatalog, onRegister, demoMode }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
@@ -50,12 +50,19 @@ export default function LoginPage({ onLogin, notice, onBrowseCatalog }) {
       </form>
 
       <p className="browse">
+        New here?{' '}
+        <button type="button" className="link" onClick={onRegister}>
+          Create an account or join a household
+        </button>
+      </p>
+      <p className="browse">
         Or{' '}
         <button type="button" className="link" onClick={onBrowseCatalog}>
           browse the public recipe catalogue without logging in
         </button>
       </p>
 
+      {demoMode && (
       <section className="demo" aria-labelledby="demo-title">
         <h2 id="demo-title">Demo accounts</h2>
         <p className="muted">Password for all of them: <code>demo123</code></p>
@@ -70,6 +77,7 @@ export default function LoginPage({ onLogin, notice, onBrowseCatalog }) {
           ))}
         </ul>
       </section>
+      )}
     </main>
   );
 }

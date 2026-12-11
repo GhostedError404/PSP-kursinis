@@ -151,3 +151,8 @@ button:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
   .thumb { width: 64px; height: 64px; }
   .detail-ingredients { columns: 1; }
 }
+
+.member { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.invites { margin-top: 16px; }
+.invite-code { font-size: 1.1rem; letter-spacing: 0.05em; }
+.invite-actions { display: flex; gap: 16px; }

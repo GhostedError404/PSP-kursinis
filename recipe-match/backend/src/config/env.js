@@ -21,6 +21,8 @@ export function loadConfig(env = process.env) {
       expiresIn: env.JWT_EXPIRES_IN ?? '8h',
     },
     staticDir: env.STATIC_DIR || null,
+    demoMode: env.DEMO_MODE === 'true',
+    trustProxy: parseTrustProxy(env.TRUST_PROXY),
   };
 
   if (missing.length > 0) {
@@ -43,5 +45,16 @@ export function describeConfig(config) {
     JWT_SECRET: `*** (${config.jwt.secret.length} chars)`,
     JWT_EXPIRES_IN: config.jwt.expiresIn,
     STATIC_DIR: config.staticDir ?? '(not used)',
+    DEMO_MODE: config.demoMode,
+    TRUST_PROXY: config.trustProxy,
   };
+}
+
+function parseTrustProxy(value) {
+  if (value === undefined || value === '') return 1;
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  const hops = Number(value);
+  if (!Number.isInteger(hops) || hops < 0) throw new Error('TRUST_PROXY must be true, false or a number of proxy hops.');
+  return hops;
 }

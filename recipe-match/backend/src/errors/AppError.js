@@ -29,3 +29,16 @@ export class NotFoundError extends AppError {
     super(message, 404);
   }
 }
+
+export class ConflictError extends AppError {
+  constructor(message) {
+    super(message, 409);
+  }
+}
+
+export class TooManyRequestsError extends AppError {
+  constructor(retryAfterSeconds) {
+    super('Too many attempts. Please try again later.', 429);
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}

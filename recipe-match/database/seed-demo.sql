@@ -14,7 +14,7 @@ INSERT INTO household_settings (household_id, min_match_percent, scoring_strateg
   (1, 50, 'ratio'),
   (2, 50, 'ratio');
 
-INSERT INTO ingredients (name, is_staple) VALUES
+INSERT IGNORE INTO ingredients (name, is_staple) VALUES
   ('Chicken', FALSE), ('Rice', FALSE), ('Carrots', FALSE), ('Onion', FALSE),
   ('Potatoes', FALSE), ('Cucumber', FALSE), ('Bell Pepper', FALSE), ('Pasta', FALSE),
   ('Cheese', FALSE), ('Eggs', FALSE), ('Milk', FALSE), ('Flour', FALSE),
@@ -85,6 +85,7 @@ INSERT INTO recipe_ingredients (recipe_id, ingredient_id)
 SELECT r.id, i.id
   FROM seed_items s
   JOIN recipes r     ON r.name = s.recipe_name
+                    AND r.household_id IS NOT NULL
                     AND (s.household_id IS NULL OR s.household_id = r.household_id)
   JOIN ingredients i ON i.name = s.ingredient_name;
 

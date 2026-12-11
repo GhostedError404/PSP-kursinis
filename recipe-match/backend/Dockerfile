@@ -9,4 +9,4 @@ COPY database /app/database
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=10s --timeout=3s CMD wget -qO- http://127.0.0.1:3001/api/health || exit 1
-CMD ["node", "src/server.js"]
+CMD ["sh", "-c", "node scripts/db-init.js --if-empty && node src/server.js"]

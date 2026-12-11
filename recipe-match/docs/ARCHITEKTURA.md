@@ -1,7 +1,7 @@
 # Architektūros dokumentas
 
 **Projektas**  „Recipes Match“ – SaaS sistema, kuri pagal namuose turimus produktus rekomenduoja receptus, surikiuotus pagal ingredientų atitikimą. Klientas (tenant) – **namų ūkis**: jis turi savo privačius receptus su gaminimo būdu, naudotojus su rolėmis (`owner` – šeimininkas, `member` – šeimos narys) ir savo rekomendavimo taisyklę. Programa taip pat pateikia viešą 790 receptų katalogą, matomą visiems.
-Paleidimas – [README](../README.md); veikianti sistema debesyje – https://app-production-753a60b5.up.railway.app (demo paskyros README, slaptažodis `demo123`).
+Paleidimas – [README](../README.md); veikianti sistema debesyje – https://recepies-match.up.railway.app (demo paskyros README, slaptažodis `demo123`).
 
 ## Projektavimas galutinėje sistemoje
 
@@ -62,7 +62,7 @@ const matches = candidates
 
 - *Problema.* II etape formulė buvo viena ir įkalta (`MatchCalculator`, konstanta 50 %). III etape kiekvienas klientas turi turėti savo taisyklę. Su `if (strategy === …)` pagrindiniame modulyje kiekviena nauja taisyklė keistų patį modulį ir galėtų sugadinti esamas.
 - *Open/Closed.* Nauja taisyklė = nauja klasė su `id`, `label`, `score(recipe, available)` ir viena `register()` eilutė [ScoringStrategyRegistry.js:30](../backend/src/scoring/ScoringStrategyRegistry.js#L30). `RecipeRecommender`, kontroleriai ir esamos strategijos nekeičiami. Tai tikrina testas „registry: a new strategy can be added without changing existing ones“ ([scoring.test.js:54](../backend/test/scoring.test.js#L54)).
-- *Dependency Inversion.* Modulis gauna repozitorijas ir registrą per konstruktorių. Jos sujungiamos vienoje vietoje – [container.js:16](../backend/src/container.js#L16). Todėl tas pats kodas veikia su MySQL, o testuose – su atmintyje veikiančiomis repozitorijomis ([test/support/inMemory.js](../backend/test/support/inMemory.js)).
+- *Dependency Inversion.* Modulis gauna repozitorijas ir registrą per konstruktorių. Jos sujungiamos vienoje vietoje – [container.js:21](../backend/src/container.js#L21). Todėl tas pats kodas veikia su MySQL, o testuose – su atmintyje veikiančiomis repozitorijomis ([test/support/inMemory.js](../backend/test/support/inMemory.js)).
 - *Single Responsibility.* Strategija sprendžia tik „ką įskaičiuoti“, `RecipeMatch` – balą, ribą ir tvarką, repozitorija – SQL, tarpinės funkcijos – prieigą.
 
 **Nedidelis pakeitimas ir testas**  Dabar receptas rodomas, jei atitikimas **didesnis arba lygus** ribai (`matched·100 ≥ riba·counted`, [RecipeMatch.js:44](../backend/src/models/RecipeMatch.js#L44)). Jei reikėtų rodyti tik **griežtai didesnius** už ribą, keisčiau tik šį palyginimą (`>=` → `>`). Testas: namų ūkio riba 60 %, strategija `ratio`, įvestis *Flour, Milk, Eggs*. Dabar grąžinama *Thin Pancakes 60 %* (atvejis K08), po pakeitimo turi būti grąžinamas tuščias sąrašas. Kiti pakeitimai, kuriuos galėčiau parodyti gynime, yra nauja strategija (pvz. pagrindinių ingredientų svoris 2) arba įspėjimo ribos (`LOW_MATCH_PERCENT = 60`) perkėlimas į namų ūkio nustatymus.
@@ -93,7 +93,7 @@ npm test                                                          # tas pats rin
 
 ## SaaS veikimas ir paleidimas
 
-**Prisijungimas ir klientų izoliacija**  `POST /api/auth/login` ([AuthService.js:15](../backend/src/auth/AuthService.js#L15)) patikrina bcrypt slaptažodžio maišą ir išduoda JWT ([TokenService.js:13](../backend/src/auth/TokenService.js#L13)) su `sub` (naudotojas), `hid` (namų ūkis) ir `role`. Teisės tikrinamos dviem lygiais:
+**Prisijungimas ir klientų izoliacija**  `POST /api/auth/login` ([AuthService.js:15](../backend/src/auth/AuthService.js#L15)) patikrina bcrypt slaptažodžio maišą ir išduoda JWT ([TokenService.js:13](../backend/src/auth/TokenService.js#L13)) su `sub` (naudotojas), `hid` (namų ūkis) ir `role`. Paskyros kuriamos registruojantis: `POST /api/auth/register` sukuria naują namų ūkį, kurio šeimininku tampa naudotojas, o `POST /api/auth/join` vienkartiniu kvietimo kodu (sukuria šeimininkas, galioja 7 d.) prijungia narį prie esamo namų ūkio ([RegistrationService.js](../backend/src/services/RegistrationService.js)). Nesėkmingi prisijungimai ir registracijos ribojami (429); skaitikliai saugomi MySQL, todėl ribos bendros visiems API egzemplioriams ([RateLimiter.js](../backend/src/security/RateLimiter.js)). Demo paskyros sėjamos tik kai `DEMO_MODE=true`. Teisės tikrinamos dviem lygiais:
 1. **URL:** visi kliento duomenys pasiekiami tik per `/api/households/:householdId/...`. [requireOwnHousehold.js:5](../backend/src/middleware/requireOwnHousehold.js#L5) lygina `:householdId` su žetono `hid`.
 2. **Duomenys:** kontroleriai perduoda `req.auth.householdId`, o kiekviena SQL užklausa turi `household_id = ?` ([RecipeRepository.js:62](../backend/src/repositories/RecipeRepository.js#L62) `findById`, [:143](../backend/src/repositories/RecipeRepository.js#L143) `delete`). Viešo katalogo receptai (`household_id IS NULL`) tik skaitomi.
 
@@ -110,7 +110,7 @@ Rezultatai, kai „Petraitis family“ (A, #1) naudotojas Jonas bando pasiekti �
 
 Įrodymai: [tenant-isolation.test.js](../backend/test/tenant-isolation.test.js), [public-catalog.test.js](../backend/test/public-catalog.test.js) ir gyvai `node backend/scripts/demo-saas.js --api <adresas>` (2 žingsnis).
 
-**Rolės**  Veiksmas – namų ūkio nustatymų keitimas (`PUT /api/households/1/settings`). Rolė tikrinama maršrute `requireRole('owner')` ([app.js:44](../backend/src/app.js#L44), [requireRole.js:5](../backend/src/middleware/requireRole.js#L5)). Ona (`member`) gauna **403** „Only the household owner can perform this action.“, Jonas (`owner`) – **200**, nustatymai išsaugomi. Taip pat apsaugoti receptų kūrimas ir trynimas. `member` gali ieškoti, peržiūrėti receptus ir nustatymus. Sąsajoje nariui nustatymai rodomi tik skaitymui. Testai: [roles.test.js](../backend/test/roles.test.js).
+**Rolės**  Veiksmas – namų ūkio nustatymų keitimas (`PUT /api/households/1/settings`). Rolė tikrinama maršrute `requireRole('owner')` ([app.js:63](../backend/src/app.js#L63), [requireRole.js:5](../backend/src/middleware/requireRole.js#L5)). Ona (`member`) gauna **403** „Only the household owner can perform this action.“, Jonas (`owner`) – **200**, nustatymai išsaugomi. Taip pat apsaugoti receptų kūrimas ir trynimas. `member` gali ieškoti, peržiūrėti receptus ir nustatymus. Sąsajoje nariui nustatymai rodomi tik skaitymui. Testai: [roles.test.js](../backend/test/roles.test.js).
 
 **Kliento konfigūracija**  „Petraitis family“ (A) šeimininkas pakeitė vertinimo strategiją iš `ratio` į `ignore_staples`. Ta pati paieška *Flour, Milk, Eggs*:
 
@@ -136,7 +136,7 @@ docker compose up --build
 ```
 
 Paleidžiami trys konteineriai ([docker-compose.yml](../docker-compose.yml)): `db` (MySQL 8.4, pirmą kartą įvykdo `schema.sql`, `seed.sql`, `public-recipes.sql`), `api` (Node.js, laukia, kol `db` sveikas) ir `web` (nginx, http://localhost:8080). Konfigūracija ateina tik iš `.env` per aplinkos kintamuosius:
-- `docker-compose.yml` perduoda `DB_*`, `JWT_SECRET`, `JWT_EXPIRES_IN` į `api` ([docker-compose.yml:24](../docker-compose.yml#L24)) ir `API_UPSTREAM` į `web`. Trūkstant privalomo kintamojo, Compose nepasileidžia (`${JWT_SECRET:?…}`).
+- `docker-compose.yml` perduoda `DB_*`, `JWT_SECRET`, `JWT_EXPIRES_IN` į `api` ([docker-compose.yml:21](../docker-compose.yml#L21)) ir `API_UPSTREAM` į `web`. Trūkstant privalomo kintamojo, Compose nepasileidžia (`${JWT_SECRET:?…}`).
 - API juos skaito [env.js:1](../backend/src/config/env.js#L1) `loadConfig()`. Kode nėra numatytųjų slaptažodžių; trūkstant `DB_USER`, `DB_NAME` ar `JWT_SECRET`, API nepasileidžia.
 - Paleidimo metu API išspausdina gautą konfigūraciją be paslapčių ([server.js:8](../backend/src/server.js#L8)): `docker compose logs api` rodo `DB_HOST: 'db'`, `JWT_SECRET: '*** (64 chars)'`.
 
@@ -171,11 +171,11 @@ AI naudotas kuriant III etapą (programavimas, testai, dokumentacija). Pačioje 
 
 ## Papildomų balų įrodymai
 
-**Diegimas debesyje** – Sistema veikia Railway: https://app-production-753a60b5.up.railway.app. Įdiegtas vieno konteinerio atvaizdas ([Dockerfile](../Dockerfile): API + React sąsaja) ir Railway MySQL 9 paslauga. DB prisijungimo kintamieji – nuorodos į MySQL paslaugos kintamuosius, `JWT_SECRET` – atsitiktinis. Pirmo paleidimo metu sistema pati sukūrė lenteles, demo duomenis ir 790 viešų receptų. Debesyje parodytas visas pagrindinis scenarijus:
+**Diegimas debesyje** – Sistema veikia Railway: https://recepies-match.up.railway.app. Įdiegtas vieno konteinerio atvaizdas ([Dockerfile](../Dockerfile): API + React sąsaja) ir Railway MySQL 9 paslauga. DB prisijungimo kintamieji – nuorodos į MySQL paslaugos kintamuosius, `JWT_SECRET` – atsitiktinis. Pirmo paleidimo metu sistema pati sukūrė lenteles, demo duomenis ir 790 viešų receptų. Debesyje parodytas visas pagrindinis scenarijus:
 - prisijungimas;
 - paieška su rezultatais ir gaminimo būdu;
 - prieigos patikros (403/404/401) ir rolės;
-- vieno kliento nustatymo poveikis (`node backend/scripts/demo-saas.js --api https://app-production-753a60b5.up.railway.app`);
+- vieno kliento nustatymo poveikis (`node backend/scripts/demo-saas.js --api https://recepies-match.up.railway.app`);
 - Correctness **17 / 17** ([correctness-cloud.md](rezultatai/correctness-cloud.md)).
 
 Pakartotinis diegimas: `npx @railway/cli@5 up -s app --ci`. Žurnale turi būti „DB already initialised – skipping“ – duomenys išlieka. Visi žingsniai nuo nulio – [DIEGIMAS-DEBESYJE.md](DIEGIMAS-DEBESYJE.md).

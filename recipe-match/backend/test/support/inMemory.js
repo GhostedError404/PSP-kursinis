@@ -2,6 +2,8 @@ import { Recipe } from '../../src/models/Recipe.js';
 import { HouseholdSettings } from '../../src/models/HouseholdSettings.js';
 import { IngredientSet } from '../../src/models/IngredientSet.js';
 import { buildContainer } from '../../src/container.js';
+import { ConflictError } from '../../src/errors/AppError.js';
+import { MemoryRateLimitStore } from '../../src/security/RateLimiter.js';
 import { createApp } from '../../src/app.js';
 
 export class InMemoryRecipeRepository {
@@ -91,17 +93,86 @@ export class InMemorySettingsRepository {
 
 export class InMemoryUserRepository {
   #users = [];
+  #households = new Map();
+  #nextHouseholdId = 1;
+
+  addHousehold(name, id = this.#nextHouseholdId) {
+    this.#households.set(id, name);
+    this.#nextHouseholdId = Math.max(this.#nextHouseholdId, id + 1);
+    return id;
+  }
+
+  emailTaken(email) {
+    return this.#users.some((u) => u.email === email);
+  }
 
   add(user) {
-    this.#users.push({ id: this.#users.length + 1, ...user });
+    if (this.emailTaken(user.email)) throw new ConflictError('An account with this email already exists.');
+    const row = { id: this.#users.length + 1, ...user };
+    this.#users.push(row);
+    return row.id;
+  }
+
+  #view(user) {
+    return user ? { ...user, householdName: this.#households.get(user.householdId) } : null;
   }
 
   async findByEmail(email) {
-    return this.#users.find((u) => u.email === email) ?? null;
+    return this.#view(this.#users.find((u) => u.email === email));
   }
 
   async findById(id) {
-    return this.#users.find((u) => u.id === id) ?? null;
+    return this.#view(this.#users.find((u) => u.id === id));
+  }
+
+  async findByHousehold(householdId) {
+    return this.#users.filter((u) => u.householdId === householdId).map((u) => this.#view(u));
+  }
+}
+
+export class InMemoryHouseholdRepository {
+  #users;
+  #settings;
+  #invites = new Map();
+
+  constructor(users, settings) {
+    this.#users = users;
+    this.#settings = settings;
+  }
+
+  async createWithOwner({ householdName, email, passwordHash, displayName }) {
+    if (this.#users.emailTaken(email)) throw new ConflictError('An account with this email already exists.');
+    const householdId = this.#users.addHousehold(householdName);
+    const userId = this.#users.add({ householdId, email, passwordHash, displayName, role: 'owner' });
+    await this.#settings.save(HouseholdSettings.defaults(householdId));
+    return userId;
+  }
+
+  async joinWithInvite({ code, now, email, passwordHash, displayName }) {
+    const invite = this.#invites.get(code);
+    if (!invite || invite.usedAt || invite.expiresAt <= now) return null;
+    const userId = this.#users.add({ householdId: invite.householdId, email, passwordHash, displayName, role: 'member' });
+    invite.usedAt = now;
+    invite.usedBy = userId;
+    return userId;
+  }
+
+  async createInvite({ code, householdId, createdBy, expiresAt }) {
+    this.#invites.set(code, { code, householdId, createdBy, expiresAt, createdAt: new Date(), usedAt: null });
+  }
+
+  async listActiveInvites(householdId, now) {
+    return [...this.#invites.values()]
+      .filter((i) => i.householdId === householdId && !i.usedAt && i.expiresAt > now)
+      .reverse()
+      .map((i) => ({ code: i.code, expiresAt: i.expiresAt, createdAt: i.createdAt }));
+  }
+
+  async revokeInvite(householdId, code) {
+    const invite = this.#invites.get(code);
+    if (!invite || invite.householdId !== householdId || invite.usedAt) return false;
+    this.#invites.delete(code);
+    return true;
   }
 }
 
@@ -152,24 +223,36 @@ export function seededRepositories({ withPublic = false } = {}) {
     }
   }
 
-  const households = { 1: 'Petraitis family', 2: 'Kazlauskas family' };
   const users = new InMemoryUserRepository();
+  users.addHousehold('Petraitis family', HH.PETRAICIAI);
+  users.addHousehold('Kazlauskas family', HH.KAZLAUSKAI);
   for (const [key, u] of Object.entries(USERS)) {
-    users.add({
-      ...u,
-      passwordHash: DEMO_HASH,
-      displayName: key,
-      householdName: households[u.householdId],
-    });
+    users.add({ ...u, passwordHash: DEMO_HASH, displayName: key });
   }
-  return { recipes, users, settings: new InMemorySettingsRepository() };
+  const settings = new InMemorySettingsRepository();
+  return {
+    recipes,
+    users,
+    settings,
+    households: new InMemoryHouseholdRepository(users, settings),
+    rateLimits: new MemoryRateLimitStore(),
+  };
 }
 
 export const TEST_JWT = { secret: 'test-secret-at-least-16-chars', expiresIn: '1h' };
 
-export function buildTestApp(repositories = seededRepositories()) {
-  const { controllers, tokenService } = buildContainer({ jwt: TEST_JWT, repositories });
-  return createApp({ controllers, tokenService });
+export function buildTestApp(repositories = seededRepositories(), { demoMode = false, clock } = {}) {
+  const { controllers, tokenService, rateLimiter } = buildContainer({ jwt: TEST_JWT, repositories, clock });
+  return createApp({ controllers, tokenService, rateLimiter, demoMode });
+}
+
+export function testClock(startIso = '2026-12-11T10:00:00Z') {
+  let now = Date.parse(startIso);
+  const clock = () => now;
+  clock.advance = (ms) => {
+    now += ms;
+  };
+  return clock;
 }
 
 export const set = (...names) => new IngredientSet(names);

@@ -5,7 +5,7 @@ Technologijos: React (Vite) · Node.js/Express · MySQL 8 · Docker Compose.
 
 📄 **Architektūros dokumentas:** [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md)
 📊 **Kokybės atributų rezultatai:** [docs/rezultatai/](docs/rezultatai/)
-☁️ **Veikia debesyje:** https://app-production-753a60b5.up.railway.app (diegimas ir pakartojimas: [docs/DIEGIMAS-DEBESYJE.md](docs/DIEGIMAS-DEBESYJE.md))
+☁️ **Veikia debesyje:** https://recepies-match.up.railway.app (diegimas ir pakartojimas: [docs/DIEGIMAS-DEBESYJE.md](docs/DIEGIMAS-DEBESYJE.md))
 
 ## Paleidimas (Docker)
 
@@ -17,7 +17,9 @@ cp .env.example .env          # paruošimas: pakeiskite slaptažodžius ir JWT_S
 docker compose up --build     # paleidimas viena komanda
 ```
 
-Atidarykite **http://localhost:8080**. Visų demo paskyrų slaptažodis: `demo123`.
+Atidarykite **http://localhost:8080**. Naujas paskyras galima susikurti prisijungimo lange („Create an account or join a household“).
+
+**Demo režimas (`DEMO_MODE`).** `.env.example` turi `DEMO_MODE=true`: tuščioje DB sukuriami du demo namų ūkiai su paskyromis žemiau, o prisijungimo lange jie išvardijami. **Tikram diegimui nustatykite `DEMO_MODE=false`** – tada DB pradeda be naudotojų, demo paskyros nerodomos, o naudotojai registruojasi patys. (Jei DB jau sukurta su demo duomenimis, jie lieka – režimas tik nebesėja jų iš naujo ir neberodo prisijungimo lange.) Visų demo paskyrų slaptažodis: `demo123`.
 
 | El. paštas | Namų ūkis | Rolė |
 |---|---|---|
@@ -39,7 +41,7 @@ docker compose down -v        # sustabdyti ir ištrinti DB (kitą kartą seed į
 ```bash
 cd backend
 npm install
-npm test                      # 62 testai: II etapo modulio, izoliacijos, rolių, nustatymų, viešo katalogo, be būsenos, Correctness
+npm test                      # 85 testai: II etapo modulio, izoliacijos, rolių, nustatymų, viešo katalogo, registracijos, kvietimų, užklausų ribojimo, be būsenos, Correctness
 ```
 
 | Failas | Ką tikrina |
@@ -51,6 +53,10 @@ npm test                      # 62 testai: II etapo modulio, izoliacijos, rolių
 | `test/settings-effect.test.js` | Vieno namų ūkio nustatymas keičia tik jo rezultatus |
 | `test/public-catalog.test.js` | Viešas katalogas: be prisijungimo, tik skaitymui, įtraukiamas/išjungiamas namų ūkio nustatymu |
 | `test/stateless.test.js` | Du API egzemplioriai aptarnauja tą patį naudotoją be bendros atminties |
+| `test/registration.test.js` | Registracija sukuria naują namų ūkį su naudotoju-šeimininku; dubliuotas el. paštas – 409; netinkama įvestis – 400 |
+| `test/invites.test.js` | Prisijungimas kvietimo kodu (nariu), kodas vienkartinis, galioja 7 d., atšaukiamas; kito namų ūkio kvietimų valdyti negalima |
+| `test/rate-limit.test.js` | Nesėkmingų prisijungimų ir registracijų ribojimas (429 + `Retry-After`), langas baigiasi, du API egzemplioriai dalijasi ribomis |
+| `test/demo-mode.test.js` | `DEMO_MODE`, `TRUST_PROXY`, kurie SQL failai vykdomi tuščiai ir esamai DB |
 | `test/correctness/` | 17 rankiniu būdu apskaičiuotų atvejų |
 
 ## Kokybės atributų bandymai (pakartojami)
@@ -89,7 +95,7 @@ cd ../frontend && npm install && npm run dev         # http://localhost:5173
 
 ## Viešas katalogas
 
-`database/public-recipes.sql` sugeneruotas iš TheMealDB ir įkeliamas kartu su `seed.sql`. Atnaujinti (reikia interneto):
+`database/public-recipes.sql` sugeneruotas iš TheMealDB ir įkeliamas tuščioje DB (demo režime – ir `seed-demo.sql`). Atnaujinti (reikia interneto):
 
 ```bash
 cd backend && node scripts/catalog/build-public-catalog.js   # → database/public-recipes.sql
@@ -104,7 +110,10 @@ Visi kliento duomenų adresai: `/api/households/:householdId/...`. Reikia `Autho
 
 | Metodas ir kelias | Rolė | Aprašas |
 |---|---|---|
-| `POST /api/auth/login` | – | `{email, password}` → `{token, user}` |
+| `GET /api/config` | – | `{demoMode}` – ar rodyti demo paskyras |
+| `POST /api/auth/login` | – | `{email, password}` → `{token, user}`. Ne daugiau kaip 10 nesėkmingų bandymų per 15 min. vienam el. paštui ir 30 vienam IP, kitaip 429 |
+| `POST /api/auth/register` | – | `{email, password (≥ 8), displayName, householdName}` → naujas namų ūkis, naudotojas – owner, `{token, user}` |
+| `POST /api/auth/join` | – | `{inviteCode, email, password, displayName}` → narys (member) kvietusiame namų ūkyje. Registracijos ir prisijungimai kodu: ne daugiau kaip 10 per valandą vienam IP |
 | `GET /api/catalog?q=&category=&page=` | – (be prisijungimo) | Viešo katalogo paieška, po 24 |
 | `GET /api/catalog/categories`, `GET /api/catalog/:id` | – | Kategorijos; recepto detalė su gaminimo būdu |
 | `GET /api/me` | bet kuri | Prisijungęs naudotojas |
@@ -114,12 +123,14 @@ Visi kliento duomenų adresai: `/api/households/:householdId/...`. Reikia `Autho
 | `POST …/recipes`, `DELETE …/recipes/:id` | owner | `{name, ingredients:[…], instructions?}`; trinti galima tik savo |
 | `GET …/settings` | bet kuri | `{settings, strategies}` |
 | `PUT …/settings` | owner | `{minMatchPercent: 1–100, scoringStrategy: "ratio" \| "ignore_staples", includePublicRecipes: bool}` |
+| `GET …/members` | bet kuri | Namų ūkio nariai |
+| `GET …/invites`, `POST …/invites`, `DELETE …/invites/:code` | owner | Aktyvūs kvietimo kodai; naujas kodas (vienkartinis, galioja 7 d.); atšaukimas |
 
 ## Struktūra
 
 ```
 docker-compose.yml   .env.example   Dockerfile (debesiui)
-database/            schema.sql, seed.sql, public-recipes.sql (sugeneruotas)
+database/            schema.sql, public-recipes.sql (sugeneruotas), seed-demo.sql (tik DEMO_MODE), migrations/ (vykdomos kiekvieno paleidimo metu)
 backend/src/
   config/            env.js (aplinkos kintamieji), Database.js
   auth/              TokenService (JWT), AuthService

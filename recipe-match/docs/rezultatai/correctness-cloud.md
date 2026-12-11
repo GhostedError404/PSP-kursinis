@@ -1,7 +1,7 @@
 # Correctness test results
 
-- Date: 2026-12-10T21:03:14.532Z
-- Mode: running system https://app-production-753a60b5.up.railway.app (MySQL)
+- Date: 2026-12-11T08:39:03.990Z
+- Mode: running system https://recepies-match.up.railway.app (MySQL)
 - Node.js: v20.20.2
 - Cases file: `backend/test/correctness/cases.json` (expected results calculated by hand)
 

@@ -1,10 +1,11 @@
 import 'dotenv/config';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import mysql from 'mysql2/promise';
 import { loadConfig } from '../src/config/env.js';
+import { initPlan } from '../src/db/initPlan.js';
 
-const { db } = loadConfig();
+const { db, demoMode } = loadConfig();
 const ifEmpty = process.argv.includes('--if-empty');
 const dir = process.env.DATABASE_DIR ?? fileURLToPath(new URL('../../database/', import.meta.url));
 
@@ -24,14 +25,15 @@ try {
   );
   await conn.query(`USE \`${db.database}\``);
 
-  if (ifEmpty) {
-    const [rows] = await conn.query("SHOW TABLES LIKE 'households'");
-    if (rows.length > 0) {
-      console.log('DB already initialised – skipping.');
-      process.exit(0);
-    }
-  }
-  for (const file of ['schema.sql', 'seed.sql', 'public-recipes.sql']) {
+  const [rows] = await conn.query("SHOW TABLES LIKE 'households'");
+  const plan = initPlan({
+    demoMode,
+    alreadyInitialised: rows.length > 0,
+    ifEmpty,
+    migrations: readdirSync(`${dir}/migrations`),
+  });
+  if (plan.skippedBase) console.log('DB already initialised – skipping base schema and data.');
+  for (const file of plan.files) {
     await conn.query(readFileSync(`${dir}/${file}`, 'utf8'));
     console.log(`Executed: ${file}`);
   }

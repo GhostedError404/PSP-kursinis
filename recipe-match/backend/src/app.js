@@ -5,14 +5,24 @@ import { authenticate } from './middleware/authenticate.js';
 import { requireOwnHousehold } from './middleware/requireOwnHousehold.js';
 import { requireRole } from './middleware/requireRole.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { rateLimit, byEmail, byIp, failedLogin } from './middleware/rateLimit.js';
+import { RATE_LIMITS } from './security/RateLimiter.js';
 import { NotFoundError } from './errors/AppError.js';
 
 const wrap = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 
-export function createApp({ controllers, tokenService, staticDir = null }) {
-  const { auth, recipes, settings, catalog } = controllers;
+export function createApp({
+  controllers,
+  tokenService,
+  rateLimiter,
+  demoMode = false,
+  trustProxy = 1,
+  staticDir = null,
+}) {
+  const { auth, recipes, settings, catalog, households } = controllers;
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', trustProxy);
   app.use(express.json({ limit: '100kb' }));
 
   const servedBy = os.hostname();
@@ -23,7 +33,16 @@ export function createApp({ controllers, tokenService, staticDir = null }) {
 
   const api = express.Router();
   api.get('/health', (_req, res) => res.json({ status: 'ok' }));
-  api.post('/auth/login', wrap(auth.login));
+  api.get('/config', (_req, res) => res.json({ demoMode }));
+
+  const loginLimits = [
+    rateLimit(rateLimiter, RATE_LIMITS.loginPerEmail, byEmail, { countWhen: failedLogin }),
+    rateLimit(rateLimiter, RATE_LIMITS.loginPerIp, byIp, { countWhen: failedLogin }),
+  ];
+  const signupLimit = rateLimit(rateLimiter, RATE_LIMITS.signupPerIp, byIp);
+  api.post('/auth/login', ...loginLimits, wrap(auth.login));
+  api.post('/auth/register', signupLimit, wrap(auth.register));
+  api.post('/auth/join', signupLimit, wrap(auth.join));
 
   api.get('/catalog', wrap(catalog.search));
   api.get('/catalog/categories', wrap(catalog.categories));
@@ -42,6 +61,10 @@ export function createApp({ controllers, tokenService, staticDir = null }) {
   household.post('/recommendations', wrap(recipes.recommend));
   household.get('/settings', wrap(settings.get));
   household.put('/settings', requireRole('owner'), wrap(settings.update));
+  household.get('/members', wrap(households.members));
+  household.get('/invites', requireRole('owner'), wrap(households.listInvites));
+  household.post('/invites', requireRole('owner'), wrap(households.createInvite));
+  household.delete('/invites/:code', requireRole('owner'), wrap(households.revokeInvite));
 
   api.use('/households/:householdId', household);
   api.use((_req, _res, next) => next(new NotFoundError('No such API endpoint.')));
